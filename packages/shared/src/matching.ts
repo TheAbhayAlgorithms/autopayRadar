@@ -104,7 +104,7 @@ export function normalizeMerchantName(rawMerchant: string): string {
       upper = upper.slice(prefix.length).trim();
     }
   }
-  return upper.replace(/[^A-Z0-9\s&.-]/g, '').replace(/\s+/g, ' ').trim();
+  return upper.replace(/[^A-Z0-9\s_&.-]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 const HOMOGLYPH_MAP: Record<string, string> = {

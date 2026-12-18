@@ -20,6 +20,8 @@ import { StoreService } from '../common/store.service';
 export class VerificationService {
   private readonly pennyDrop = new MockKycPennyDropAdapter();
 
+  constructor(private readonly store: StoreService) {}
+
   verifyAccount(params: {
     userId: string;
     accountId: string;
