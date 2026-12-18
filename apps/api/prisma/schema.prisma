@@ -1,0 +1,322 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  mobileHash          String   @unique
+  mobileEncrypted     String
+  emailEncrypted      String?
+  verifiedNameEnc     String
+  kycLevel            String   @default("BASIC")
+  timezone            String   @default("Asia/Kolkata")
+  locale              String   @default("en")
+  securityPhraseHash  String
+  securityPhraseHint  String?
+  isMinor             Boolean  @default(false)
+  status              String   @default("ACTIVE")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  sessions            Session[]
+  devices             Device[]
+  linkedAccounts      LinkedAccount[]
+  reminderRules       ReminderRule[]
+  consentLedgers      ConsentLedger[]
+  dataRequests        DataRequest[]
+}
+
+model Session {
+  id               String    @id @default(uuid())
+  userId           String
+  deviceId         String
+  refreshTokenHash String
+  mfaVerified      Boolean   @default(false)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Device {
+  id          String   @id @default(uuid())
+  userId      String
+  fingerprint String
+  label       String
+  trusted     Boolean  @default(true)
+  passkeyId   String?
+  lastSeenAt  DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuthEvent {
+  id        String   @id @default(uuid())
+  userId    String?
+  eventType String
+  ip        String
+  deviceId  String?
+  success   Boolean
+  createdAt DateTime @default(now())
+}
+
+model LinkedAccount {
+  id               String    @id @default(uuid())
+  userId           String
+  institution      String
+  accountNumberEnc String
+  maskedNumber     String
+  holderNameEnc    String
+  type             String    // BANK | UPI_AUTOPAY | CREDIT_CARD
+  source           String    // AA | UPI_AUTOPAY | CREDIT_CARD | PARSED | MANUAL
+  isJointAccount   Boolean   @default(false)
+  managedByConsent Boolean   @default(false)
+  consentId        String?
+  trustLevel       String    @default("Unconfirmed")
+  lastVerifiedAt   DateTime?
+  status           String    @default("ACTIVE")
+  createdAt        DateTime  @default(now())
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verificationCases VerificationCase[]
+  autopayItems      AutopayItem[]
+}
+
+model ConsentArtefact {
+  id          String    @id @default(uuid())
+  userId      String
+  consentId   String    @unique
+  artefactRef String
+  provider    String
+  scope       String[]
+  status      String    // APPROVED | EXPIRED | REVOKED
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model VerificationCase {
+  id             String   @id @default(uuid())
+  accountId      String
+  method         String
+  nameMatchScore Int
+  signatureValid Boolean
+  result         String   // Verified | Likely | Unconfirmed | Suspicious | NEEDS_REVIEW
+  reviewerId     String?
+  createdAt      DateTime @default(now())
+
+  account LinkedAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  events  VerificationEvent[]
+}
+
+model VerificationEvent {
+  id        String   @id @default(uuid())
+  caseId    String
+  eventType String
+  detail    String
+  createdAt DateTime @default(now())
+
+  verificationCase VerificationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+model TrustScore {
+  id          String   @id @default(uuid())
+  subjectType String   // ACCOUNT | AUTOPAY_ITEM
+  subjectId   String   @unique
+  level       String
+  score       Int
+  why         String
+  updatedAt   DateTime @updatedAt
+}
+
+model RawFetch {
+  id           String   @id @default(uuid())
+  accountId    String
+  source       String
+  consentId    String?
+  fetchId      String   @unique
+  payloadHash  String
+  signatureOk  Boolean
+  fetchedAt    DateTime @default(now())
+}
+
+model Merchant {
+  id              String  @id @default(uuid())
+  canonicalName   String  @unique
+  category        String
+  verified        Boolean @default(false)
+  officialDomain  String?
+}
+
+model Transaction {
+  id             String   @id @default(uuid())
+  accountId      String
+  externalTxId   String   @unique
+  postedAt       DateTime
+  amount         Float
+  type           String
+  merchantRaw    String
+  merchantNorm   String
+  mandateRef     String?
+  source         String
+  provenanceHash String
+}
+
+model AutopayItem {
+  id            String   @id @default(uuid())
+  userId        String
+  accountId     String
+  merchantId    String?
+  merchantName  String
+  mandateRef    String?
+  amountMin     Float
+  amountMax     Float
+  isVariable    Boolean  @default(false)
+  frequency     String
+  nextDebitDate DateTime
+  confidence    String
+  trustLevel    String
+  trustWhy      String
+  userStatus    String   @default("PENDING")
+  createdAt     DateTime @default(now())
+
+  account           LinkedAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  reminderInstances ReminderInstance[]
+}
+
+model MandateRef {
+  id          String   @id @default(uuid())
+  accountId   String
+  mandateCode String   @unique
+  merchant    String
+  status      String
+  verifiedAt  DateTime @default(now())
+}
+
+model ReminderRule {
+  id           String   @id @default(uuid())
+  userId       String
+  itemId       String?
+  leadDays     Int[]    @default([1])
+  timeOfDay    String   @default("10:00")
+  channels     String[] @default(["push", "sms"])
+  quietStart   String?  @default("22:00")
+  quietEnd     String?  @default("08:00")
+  repeatPolicy String   @default("ESCALATE_6H")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ReminderInstance {
+  id             String   @id @default(uuid())
+  userId         String
+  itemId         String
+  debitDateYmd   String
+  leadDays       Int
+  channel        String
+  fireAt         DateTime
+  status         String   @default("scheduled")
+  idempotencyKey String   @unique
+  snoozedUntil   DateTime?
+  createdAt      DateTime @default(now())
+
+  item             AutopayItem       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  deliveryAttempts DeliveryAttempt[]
+}
+
+model DeliveryAttempt {
+  id                String   @id @default(uuid())
+  reminderId        String
+  channel           String
+  providerMessageId String?
+  delivered         Boolean
+  error             String?
+  attemptedAt       DateTime @default(now())
+
+  reminder ReminderInstance @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+}
+
+model InAppMessage {
+  id             String   @id @default(uuid())
+  userId         String
+  reminderId     String?
+  title          String
+  body           String
+  securityPhrase String
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+}
+
+model RiskSignal {
+  id          String   @id @default(uuid())
+  userId      String
+  accountId   String?
+  itemId      String?
+  signalType  String
+  severity    String
+  description String
+  resolved    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model DisputeCase {
+  id         String   @id @default(uuid())
+  userId     String
+  riskId     String
+  status     String   @default("OPEN")
+  checklist  String[]
+  createdAt  DateTime @default(now())
+}
+
+model ConsentLedger {
+  id          String    @id @default(uuid())
+  userId      String
+  purpose     String
+  scope       String[]
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  artefactRef String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DataRequest {
+  id          String    @id @default(uuid())
+  userId      String
+  requestType String    // EXPORT | DELETE
+  status      String    @default("COMPLETED")
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Role {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  permissions String[]
+  admins      AdminUser[]
+}
+
+model AdminUser {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  roleId    String
+  mfaActive Boolean  @default(true)
+  role      Role     @relation(fields: [roleId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actor      String
+  action     String
+  entity     String
+  beforeHash String?
+  afterHash  String?
+  prevHash   String
+  entryHash  String
+  ip         String
+  timestamp  DateTime @default(now())
+}
