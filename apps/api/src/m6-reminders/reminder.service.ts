@@ -63,18 +63,16 @@ export class ReminderEngineService {
    * - Idempotent: itemId:debitDateYmd:leadDays:channel never double-schedules or double-sends.
    */
   planRemindersForItem(item: AutopayItemRecord): ReminderInstanceRecord[] {
-    // Cancel any existing unsent instances for this item atomically
-    for (const inst of this.store.reminderInstances.values()) {
-      if (inst.itemId === item.id && inst.status === ReminderStatus.SCHEDULED) {
-        inst.status = ReminderStatus.CANCELLED;
-      }
-    }
-
     if (
       item.trustLevel === TrustLevel.SUSPICIOUS ||
       item.userStatus === UserAutopayStatus.PAUSED ||
       item.userStatus === UserAutopayStatus.REJECTED
     ) {
+      for (const inst of this.store.reminderInstances.values()) {
+        if (inst.itemId === item.id && inst.status === ReminderStatus.SCHEDULED) {
+          inst.status = ReminderStatus.CANCELLED;
+        }
+      }
       return [];
     }
 
@@ -104,6 +102,21 @@ export class ReminderEngineService {
       rule.quietStart,
       rule.quietEnd,
     );
+
+    const desiredKeys = new Set(
+      rule.leadDays.map((lead) => `${item.id}:${debitDateYmd}:${lead}:${primaryChannel}`),
+    );
+
+    // Cancel only obsolete SCHEDULED instances whose key is no longer desired
+    for (const inst of this.store.reminderInstances.values()) {
+      if (
+        inst.itemId === item.id &&
+        inst.status === ReminderStatus.SCHEDULED &&
+        !desiredKeys.has(inst.idempotencyKey)
+      ) {
+        inst.status = ReminderStatus.CANCELLED;
+      }
+    }
 
     const created: ReminderInstanceRecord[] = [];
     for (const lead of rule.leadDays) {
