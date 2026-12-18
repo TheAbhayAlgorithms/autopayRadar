@@ -1,0 +1,23 @@
+{
+  "name": "autopayradar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AutoPayRadar — Verified, anti-phishing autopay & mandate reminder platform (India-first, read-only v1)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/adapters && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "test": "npm run test --workspace=packages/shared && npm run test --workspace=packages/adapters && npm run test --workspace=apps/api",
+    "test:e2e": "npm run test:e2e --workspace=apps/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "seed": "npm run seed --workspace=apps/api"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
