@@ -10,7 +10,9 @@ async function bootstrap() {
   });
   app.use(helmet());
   app.enableCors({
-    origin: process.env.APP_DOMAIN || 'http://localhost:3000',
+    origin: process.env.APP_DOMAIN
+      ? [process.env.APP_DOMAIN, 'http://localhost:3000', 'http://localhost:3005']
+      : ['http://localhost:3000', 'http://localhost:3005'],
     credentials: true,
   });
 
